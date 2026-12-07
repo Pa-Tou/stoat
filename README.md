@@ -76,7 +76,7 @@ This will create a binary file `stoat` in `$STOAT_BUILD_DIR/stoat/bin`.
 It can be run from the main `stoat` directory with:
 
 ```bash
-.$STOAT_BUILD_DIR/bin/stoat
+./bin/stoat
 ```
 
 The `bin` directory can be added to your `PATH` variable to allow `stoat` to be run from any directory.
