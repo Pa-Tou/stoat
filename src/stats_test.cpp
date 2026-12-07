@@ -20,6 +20,9 @@ Eigen::VectorXd LogisticRegression::sigmoid(const Eigen::VectorXd& t) const {
     return res;
 }
     
+// [TEST-10] Remplacé par LogisticRegressionLrt::run (src/anova_svd.{hpp,cpp}).
+// Cette implémentation est conservée pour référence / tests de non régression,
+// mais n'est plus appelée depuis snarl_analyzer.cpp.
 // logistic regression using the Maximum Likelihood Estimate with Newton-Raphson method
 double LogisticRegression::logistic_regression(const Eigen::MatrixXd& X, const Eigen::VectorXd& Y, const size_t num_predictors) const {
 
@@ -465,6 +468,9 @@ Eigen::MatrixXd inverse(const Eigen::MatrixXd &A) {
     }
 }
 
+// [TEST-10] Remplacé par AnovaSvd::run (src/anova_svd.{hpp,cpp}).
+// Cette implémentation est conservée pour référence / tests de non régression,
+// mais n'est plus appelée depuis snarl_analyzer.cpp.
 // Performs linear regression and F-test for predictors only
 double LinearRegression::linear_regression(const Eigen::MatrixXd& X, const Eigen::VectorXd& Y, const size_t num_predictors) const {
 #ifdef DEBUG_STATS_TEST

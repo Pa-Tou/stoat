@@ -61,6 +61,9 @@ private:
     size_t chi2_inf = 0;
 };
 
+// [TEST-10] Remplacé par AnovaSvd::run (src/anova_svd.{hpp,cpp}).
+// Cette classe est conservée pour référence / tests de non régression,
+// mais n'est plus appelée depuis snarl_analyzer.cpp.
 class LinearRegression {
     public:
         LinearRegression() = default;
@@ -70,6 +73,9 @@ class LinearRegression {
 
 };
 
+// [TEST-10] Remplacé par LogisticRegressionLrt::run (src/anova_svd.{hpp,cpp}).
+// Cette classe est conservée pour référence / tests de non régression,
+// mais n'est plus appelée depuis snarl_analyzer.cpp.
 class LogisticRegression {
 public:
     LogisticRegression() = default;

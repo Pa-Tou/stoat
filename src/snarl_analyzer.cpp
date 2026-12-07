@@ -1,6 +1,7 @@
 #include "snarl_analyzer.hpp"
 #include "omp.h"
 #include "log.hpp"
+#include "anova_svd.hpp"
 
 using namespace stoat;
 namespace stoat_vcf {
@@ -62,7 +63,7 @@ namespace stoat_vcf {
         const size_t min_individuals) :
 
         SnarlAnalyzer(snarl_collection, covariate, maf_threshold, min_individuals),
-        phenotype(phenotype), lr() {
+        phenotype(phenotype) {
         phenotype_type = stoat::BINARY_COVAR;
     };
 
@@ -74,7 +75,7 @@ namespace stoat_vcf {
         const size_t min_individuals) :
 
         SnarlAnalyzer(snarl_collection, covariate, maf_threshold, min_individuals),
-        phenotype(phenotype), lr() {
+        phenotype(phenotype) {
         phenotype_type = stoat::QUANTITATIVE;
     };
 
@@ -86,7 +87,7 @@ namespace stoat_vcf {
         const size_t max_gene_dist,
         const size_t min_individuals) :
         SnarlAnalyzer(snarl_collection, covariate, maf_threshold, min_individuals),
-        gene_expression(gene_expression), max_gene_dist(max_gene_dist), lr() {
+        gene_expression(gene_expression), max_gene_dist(max_gene_dist) {
         phenotype_type = stoat::EQTL;
     };
 
@@ -287,7 +288,26 @@ bool BinaryCovarSnarlAnalyzer::test_and_write_snarl(stoat::snarl_info_t &snarl_d
             stoat::LOG_DEBUG("Filtered: Phenotype matrix is empty");
             return true;
         }
-        test_res.pv = lr.logistic_regression(X, Y, snarl_data.genotypes.get_n_active_alleles());
+        // Remplacement de LogisticRegression::logistic_regression par LogisticRegressionLrt::run.
+        // Ancien appel débranché :
+        // test_res.pv = lr.logistic_regression(X, Y, snarl_data.genotypes.get_n_active_alleles());
+        const size_t num_predictors = snarl_data.genotypes.get_n_active_alleles();
+        const size_t num_cols = X.cols();
+        // IndexList du modèle réduit : intercept (col 0) + covariates (cols num_predictors+1..end)
+        stoat::IndexList reduced;
+        reduced.add(0);
+        for (size_t j = num_predictors + 1; j < num_cols; ++j) {
+            reduced.add(j);
+        }
+        // IndexList du modèle complet : toutes les colonnes
+        stoat::IndexList full;
+        for (size_t j = 0; j < num_cols; ++j) {
+            full.add(j);
+        }
+        std::vector<stoat::IndexList> full_models{full};
+        stoat::LogisticRegressionLrt lrt(X, Y);
+        std::vector<stoat::LrtResult> lrt_results = lrt.run(reduced, full_models);
+        test_res.pv = lrt_results.empty() ? std::nan("") : lrt_results.front().p_value;
     } else {
         stoat::LOG_DEBUG("Filtered: didn't pass the filters");
     }
@@ -343,7 +363,26 @@ bool QuantitativeSnarlAnalyzer::test_and_write_snarl(stoat::snarl_info_t &snarl_
             return true;
         }
 
-        test_res.pv = lr.linear_regression(X, Y, snarl_data.genotypes.get_n_active_alleles());
+        // Remplacement de LinearRegression::linear_regression par AnovaSvd::run.
+        // Ancien appel débranché :
+        // test_res.pv = lr.linear_regression(X, Y, snarl_data.genotypes.get_n_active_alleles());
+        const size_t num_predictors = snarl_data.genotypes.get_n_active_alleles();
+        const size_t num_cols = X.cols();
+        // IndexList du modèle réduit : intercept (col 0) + covariates (cols num_predictors+1..end)
+        stoat::IndexList reduced;
+        reduced.add(0);
+        for (size_t j = num_predictors + 1; j < num_cols; ++j) {
+            reduced.add(j);
+        }
+        // IndexList du modèle complet : toutes les colonnes
+        stoat::IndexList full;
+        for (size_t j = 0; j < num_cols; ++j) {
+            full.add(j);
+        }
+        std::vector<stoat::IndexList> full_models{full};
+        stoat::AnovaSvd anova(X, Y);
+        std::vector<stoat::FTest> anova_results = anova.run(reduced, full_models);
+        test_res.pv = anova_results.empty() ? std::nan("") : anova_results.front().p_value();
     } else {
         // JEAN what should we do here? returning NA for now
         stoat::LOG_DEBUG("Filtered: didn't pass the filters");
@@ -417,7 +456,26 @@ bool EQTLSnarlAnalyzer::test_and_write_snarl(stoat::snarl_info_t &snarl_data, st
                 continue;
             }
 
-            test_res.pv = lr.linear_regression(X, Y, snarl_data.genotypes.get_n_active_alleles());
+            // Remplacement de LinearRegression::linear_regression par AnovaSvd::run.
+            // Ancien appel débranché :
+            // test_res.pv = lr.linear_regression(X, Y, snarl_data.genotypes.get_n_active_alleles());
+            const size_t num_predictors = snarl_data.genotypes.get_n_active_alleles();
+            const size_t num_cols = X.cols();
+            // IndexList du modèle réduit : intercept (col 0) + covariates (cols num_predictors+1..end)
+            stoat::IndexList reduced;
+            reduced.add(0);
+            for (size_t j = num_predictors + 1; j < num_cols; ++j) {
+                reduced.add(j);
+            }
+            // IndexList du modèle complet : toutes les colonnes
+            stoat::IndexList full;
+            for (size_t j = 0; j < num_cols; ++j) {
+                full.add(j);
+            }
+            std::vector<stoat::IndexList> full_models{full};
+            stoat::AnovaSvd anova(X, Y);
+            std::vector<stoat::FTest> anova_results = anova.run(reduced, full_models);
+            test_res.pv = anova_results.empty() ? std::nan("") : anova_results.front().p_value();
         } else {
             // JEAN what should we do here? returning NA for now
             stoat::LOG_DEBUG("Filtered: didn't pass the filters");

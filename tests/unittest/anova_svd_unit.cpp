@@ -8,11 +8,14 @@
 
 #include "../../src/anova_svd.hpp"
 #include "../../src/stat_utils.hpp"
+#include "../../src/stats_test.hpp"
 
 using stoat::AnovaSvd;
 using stoat::FTest;
 using stoat::IndexList;
+using stoat::LinearRegression;
 using stoat::LogisticFit;
+using stoat::LogisticRegression;
 using stoat::LogisticRegressionLrt;
 using stoat::LrtResult;
 using stoat::SvdFitResult;
@@ -806,4 +809,86 @@ TEST_CASE("LogisticRegressionLrt multiple full models n=50",
     REQUIRE(results[2].p_value == Approx(0.159479).margin(1e-4));
     REQUIRE(results[2].df_num == 4);
     REQUIRE(results[2].df_den == 44);
+}
+
+// ===========================================================================
+// Non-regression: old LinearRegression::linear_regression vs AnovaSvd::run
+// ===========================================================================
+
+TEST_CASE("AnovaSvd::run matches LinearRegression::linear_regression p-value",
+          "[anova_svd.non_regression]") {
+    // Same data as the AnovaSvd vs R test above.
+    Eigen::MatrixXd X(4, 2);
+    X << 1, 1,
+         1, 2,
+         1, 3,
+         1, 4;
+    Eigen::VectorXd Y(4);
+    Y << 1.1, 2.9, 5.1, 6.9;
+
+    // Old implementation.
+    LinearRegression old_lr;
+    double old_pv = old_lr.linear_regression(X, Y, 1);
+
+    // New implementation.
+    AnovaSvd anova(X, Y);
+    IndexList reduced;
+    reduced.add(0); // intercept only
+    IndexList full;
+    full.add(0);
+    full.add(1); // intercept + predictor
+    std::vector<IndexList> full_models{full};
+    std::vector<FTest> results = anova.run(reduced, full_models);
+
+    REQUIRE(results.size() == 1);
+    double new_pv = results.front().p_value();
+
+    // Both should produce a valid p-value in [0, 1] and agree closely.
+    REQUIRE(old_pv >= 0.0);
+    REQUIRE(old_pv <= 1.0);
+    REQUIRE(new_pv >= 0.0);
+    REQUIRE(new_pv <= 1.0);
+    REQUIRE(old_pv == Approx(new_pv).margin(1e-6));
+}
+
+// ===========================================================================
+// Non-regression: old LogisticRegression::logistic_regression vs LogisticRegressionLrt::run
+// ===========================================================================
+
+TEST_CASE("LogisticRegressionLrt::run matches LogisticRegression::logistic_regression p-value",
+          "[anova_svd.non_regression.logistic]") {
+    // Same data as the LogisticRegressionLrt vs R test above.
+    Eigen::MatrixXd X(6, 2);
+    X << 1, 0,
+         1, 0,
+         1, 0,
+         1, 1,
+         1, 1,
+         1, 1;
+    Eigen::VectorXd Y(6);
+    Y << 0.0, 0.0, 1.0, 0.0, 1.0, 1.0;
+
+    // Old implementation.
+    LogisticRegression old_lr;
+    double old_pv = old_lr.logistic_regression(X, Y, 1);
+
+    // New implementation.
+    LogisticRegressionLrt lrt(X, Y);
+    IndexList reduced;
+    reduced.add(0); // intercept only
+    IndexList full;
+    full.add(0);
+    full.add(1); // intercept + predictor
+    std::vector<IndexList> full_models{full};
+    std::vector<LrtResult> results = lrt.run(reduced, full_models);
+
+    REQUIRE(results.size() == 1);
+    double new_pv = results.front().p_value;
+
+    // Both should produce a valid p-value in [0, 1] and agree closely.
+    REQUIRE(old_pv >= 0.0);
+    REQUIRE(old_pv <= 1.0);
+    REQUIRE(new_pv >= 0.0);
+    REQUIRE(new_pv <= 1.0);
+    REQUIRE(old_pv == Approx(new_pv).margin(1e-3));
 }
