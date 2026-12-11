@@ -8,6 +8,7 @@
 #include "snarl_data_collection.hpp"
 #include "writer.hpp"
 #include "feature_tables.hpp"
+#include "anova_svd.hpp"
 
 namespace stoat_vcf {
 
@@ -106,7 +107,6 @@ public:
 protected:
 
     const stoat::BinaryPhenotypeTable& phenotype;
-    stoat::LogisticRegression lr;
 };
 
 class QuantitativeSnarlAnalyzer : public SnarlAnalyzer {
@@ -126,7 +126,6 @@ public:
 protected:
 
     const stoat::QuantitativePhenotypeTable& phenotype;
-    stoat::LinearRegression lr;
 };
 
 class EQTLSnarlAnalyzer : public SnarlAnalyzer {
@@ -149,9 +148,6 @@ protected:
 
     // the maximum distance allowed between a snarl and a gene
     const size_t max_gene_dist;
-
-    // an object from the linear regression helper class
-    stoat::LinearRegression lr;
 };
 
 // Decompose path std::string to vectorstoat::edge_t

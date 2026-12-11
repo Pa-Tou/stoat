@@ -43,14 +43,36 @@ sudo apt-get install build-essential cmake pkg-config libjansson-dev protobuf-co
 ## Build
 
 ```bash
-git clone --recursive https://github.com/Pa-Tou/stoat.git
-cd stoat
+export STOAT_BUILD_DIR="$HOME/stoat-build"   
+export STOAT_PB_DIR="$STOAT_BUILD_DIR/my_pb_dir"   
+NPROC=$(sysctl -n hw.ncpu 2>/dev/null || nproc)  #MacOs || linux 
 
-mkdir build && cd build
-cmake .. && make -j 4
+mkdir -p "$STOAT_BUILD_DIR"
+cd "$STOAT_BUILD_DIR"
+
+git clone --depth 1 --branch v3.21.12 https://github.com/protocolbuffers/protobuf.git protobuf
+cd protobuf
+mkdir -p build && cd build
+cmake -DCMAKE_BUILD_TYPE=Release \
+      -Dprotobuf_BUILD_TESTS=OFF \
+      -Dprotobuf_BUILD_PROTOC_BINARIES=ON \
+      -DCMAKE_INSTALL_PREFIX="$STOAT_PB_DIR" \
+      ..
+make -j "$NPROC"
+make install
+
+cd "$STOAT_BUILD_DIR"
+git clone https://github.com/Pa-Tou/stoat.git stoat
+cd stoat
+git submodule update --init --recursive
+mkdir -p build && cd build
+cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+      -DCMAKE_PREFIX_PATH="$STOAT_PB_DIR" \
+      ..
+make -j "$NPROC"
 ```
 
-This will create a binary file `stoat` in `stoat/bin`. 
+This will create a binary file `stoat` in `$STOAT_BUILD_DIR/stoat/bin`. 
 It can be run from the main `stoat` directory with:
 
 ```bash

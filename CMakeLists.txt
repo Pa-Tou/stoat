@@ -101,6 +101,9 @@ set(BUILD_PYTHON_BINDINGS OFF CACHE BOOL "Build Python bindings for libbdsg" FOR
 set(RUN_DOXYGEN OFF CACHE BOOL "Run libbdsg Doxygen" FORCE)
 add_subdirectory(${deps_DIR}/libbdsg)
 
+# Dlib (optimization library for logistic regression)
+add_subdirectory(${deps_DIR}/dlib)
+
 # Copied from https://github.com/vgteam/vg/wiki/Programming-with-the-vg-API
 # SDSL library ("sdsl" target) already exists from libbdsg
 # GBWT and GBWTgraph don't have CMake yet so we need to explain how to build it.
@@ -145,6 +148,8 @@ add_library(${PROJECT_NAME}_objs OBJECT
     src/types_and_structs.cpp
     src/matrix.cpp
     src/log.cpp
+    src/stat_utils.cpp
+    src/anova_svd.cpp
     src/stats_test.cpp
     src/fast_fishers_exact_test.cpp
     src/writer.cpp
@@ -184,6 +189,7 @@ target_link_libraries(${PROJECT_NAME}_objs
     libbdsg
     gbwtgraph
     VGio::vgio
+    dlib
 )
 
 # Add Executable
@@ -215,6 +221,8 @@ add_executable(unit_tests
     tests/unittest/snarl_data_collection_unit.cpp
     tests/unittest/feature_tables_unit.cpp
     tests/unittest/vcf_parser_unit.cpp
+    tests/unittest/stat_utils_unit.cpp
+    tests/unittest/anova_svd_unit.cpp
 )
 
 target_compile_options(unit_tests PRIVATE -w) # fix warning
