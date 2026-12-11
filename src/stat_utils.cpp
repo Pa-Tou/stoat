@@ -197,6 +197,8 @@ void IndexList::fromStr(const std::string& str) {
 
 // ------------------------ F-Test (ANOVA) implementation ------------------------
 
+namespace detail {
+
 FTest::FTest(double sse_full, double sse_reduced, size_t df_num, size_t df_den) {
     // Guard against degenerate inputs: no test can be performed.
     if (df_num == 0 || df_den == 0 || sse_full <= 0.0) {
@@ -273,5 +275,7 @@ double LikelihoodRatioTest::statistic() const {
 double LikelihoodRatioTest::p_value() const {
     return p_value_;
 }
+
+} // namespace detail
 
 } // namespace stoat

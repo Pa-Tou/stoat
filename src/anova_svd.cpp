@@ -61,7 +61,7 @@ SvdFitResult AnovaSvd::compute_rss(const Eigen::MatrixXd& X,
                                    double svd_tolerance) {
     const std::vector<std::size_t> cols = indices.get_all();
 
-    SvdFitResult result{0.0, 0};
+    SvdFitResult result{0.0, 0, DataInfo{}, static_cast<std::size_t>(Y.size())};
 
     if (cols.empty()) {
         // No predictors: residual = deviation from the mean of Y.
@@ -112,9 +112,9 @@ SvdFitResult AnovaSvd::compute_rss(const IndexList& indices) const {
     return compute_rss(X_, Y_, indices, svd_tolerance_);
 }
 
-std::vector<FTest> AnovaSvd::run(const IndexList& reduced,
-                                 const std::vector<IndexList>& full_models) const {
-    std::vector<FTest> results;
+std::vector<detail::FTest> AnovaSvd::run(const IndexList& reduced,
+                                         const std::vector<IndexList>& full_models) const {
+    std::vector<detail::FTest> results;
     results.reserve(full_models.size());
 
     // The reduced model fit is computed once and shared across all full models.
@@ -133,6 +133,19 @@ std::vector<FTest> AnovaSvd::run(const IndexList& reduced,
         const SvdFitResult full_fit = compute_rss(full);
         const double rss_full = full_fit.rss;
         const std::size_t rank_full = full_fit.rank;
+
+        // Compatibility check: DataInfo and nb_sample must match between
+        // the reduced and full models.
+        if (reduced_fit.data_info != full_fit.data_info) {
+            throw DataInfoMismatch(
+                "AnovaSvd: DataInfo differs between the reduced and full "
+                "models; F-test comparison is not possible.");
+        }
+        if (reduced_fit.nb_sample != full_fit.nb_sample) {
+            throw NbSampleMismatch(
+                "AnovaSvd: nb_sample differs between the reduced and full "
+                "models; F-test comparison is not possible.");
+        }
 
         // Degrees of freedom use numerical ranks (rank-revealing SVD), not
         // raw column counts.
@@ -293,17 +306,20 @@ LogisticRegressionLrt::LogisticRegressionLrt(
     }
 }
 
-LogisticFit LogisticRegressionLrt::fit(const Eigen::MatrixXd& X,
-                                       const Eigen::VectorXd& Y,
-                                       const IndexList& indices,
-                                       double svd_tolerance) {
+LogisticFitResult LogisticRegressionLrt::fit(const Eigen::MatrixXd& X,
+                                           const Eigen::VectorXd& Y,
+                                           const IndexList& indices,
+                                           double svd_tolerance) {
     const std::vector<std::size_t> cols = indices.get_all();
 
-    LogisticFit fit_result;
+    LogisticFitResult fit_result;
     fit_result.log_likelihood = 0.0;
     fit_result.rank = 0;
     fit_result.iterations = 0;
     fit_result.converged = false;
+    fit_result.penalize = Penalize::None;
+    fit_result.data_info = DataInfo{};
+    fit_result.nb_sample = Y.size();
 
     // Recode Y to 0/1 (verify exactly two modalities).
     Eigen::VectorXd sorted_y = Y;
@@ -409,7 +425,7 @@ LogisticFit LogisticRegressionLrt::fit(const Eigen::MatrixXd& X,
     return fit_result;
 }
 
-LogisticFit LogisticRegressionLrt::fit(const IndexList& indices) const {
+LogisticFitResult LogisticRegressionLrt::fit(const IndexList& indices) const {
     return fit(X_, Y_binary_, indices, svd_tolerance_);
 }
 
@@ -420,7 +436,7 @@ std::vector<LrtResult> LogisticRegressionLrt::run(
     results.reserve(full_models.size());
 
     // Fit the reduced model once.
-    const LogisticFit reduced_fit = fit(reduced);
+    const LogisticFitResult reduced_fit = fit(reduced);
     const double loglik_reduced = reduced_fit.log_likelihood;
     const std::size_t rank_reduced = reduced_fit.rank;
 
@@ -432,27 +448,43 @@ std::vector<LrtResult> LogisticRegressionLrt::run(
                 "in a full IndexList");
         }
 
-        const LogisticFit full_fit = fit(full);
+        const LogisticFitResult full_fit = fit(full);
         const double loglik_full = full_fit.log_likelihood;
         const std::size_t rank_full = full_fit.rank;
 
-        // Deviance: D = -2 * (loglik_reduced - loglik_full)
-        const double deviance =
-            -2.0 * (loglik_reduced - loglik_full);
+        // Compatibility check: penalize, DataInfo and nb_sample must match
+        // between the reduced and full models.
+        if (reduced_fit.penalize != full_fit.penalize) {
+            throw PenalizeMismatch(
+                "LogisticRegressionLrt: penalize differs between the reduced "
+                "and full models; likelihood-ratio test is not possible.");
+        }
+        if (reduced_fit.data_info != full_fit.data_info) {
+            throw DataInfoMismatch(
+                "LogisticRegressionLrt: DataInfo differs between the reduced "
+                "and full models; likelihood-ratio test is not possible.");
+        }
+        if (reduced_fit.nb_sample != full_fit.nb_sample) {
+            throw NbSampleMismatch(
+                "LogisticRegressionLrt: nb_sample differs between the reduced "
+                "and full models; likelihood-ratio test is not possible.");
+        }
 
         // Degrees of freedom use numerical ranks.
         const std::size_t df_num = rank_full - rank_reduced;
         const std::size_t df_den =
             (n_ > rank_full) ? (n_ - rank_full) : 0;
 
+        // Likelihood-ratio statistic: D = 2 * (loglik_full - loglik_reduced)
         // P-value from chi-squared distribution (upper tail).
-        // Using boost::math::chi_squared_distribution via FTest-like computation.
-        boost::math::chi_squared_distribution<double> dist(
-            static_cast<double>(df_num));
+        // Using detail::LikelihoodRatioTest (internal to this file) rather than
+        // computing inline, so that the test is centralized and reusable.
+        const detail::LikelihoodRatioTest lrt(
+            loglik_full, loglik_reduced, df_num);
+        const double deviance = lrt.statistic();
         double p_value = 1.0;
         if (df_num > 0) {
-            p_value =
-                boost::math::cdf(boost::math::complement(dist, deviance));
+            p_value = lrt.p_value();
         }
 
         results.emplace_back(LrtResult{deviance, p_value, df_num, df_den});

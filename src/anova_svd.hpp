@@ -33,11 +33,14 @@ namespace stoat {
 // ANOVA F-test via SVD-based least squares
 // ===========================================================================
 
-/// Result of an SVD-based least-squares fit: residual sum of squares and the
-/// numerical rank of the design matrix's column space (rank-revealing SVD).
+/// Result of an SVD-based least-squares fit: residual sum of squares, the
+/// numerical rank of the design matrix's column space (rank-revealing SVD),
+/// the number of samples, and data metadata.
 struct SvdFitResult {
     double rss;
     std::size_t rank;
+    DataInfo data_info{};   // metadata about the data (reserved for future use)
+    std::size_t nb_sample;  // size of the Y vector
 };
 
 /// ANOVA F-test via SVD-based least squares.
@@ -79,7 +82,7 @@ public:
     // Returns one FTest per full model:
     //   df_num = rank(full) - rank(reduced)
     //   df_den = n_samples - rank(full)
-    std::vector<FTest> run(const IndexList& reduced,
+    std::vector<detail::FTest> run(const IndexList& reduced,
                            const std::vector<IndexList>& full_models) const;
 
     // Compute the residual sum of squares and numerical rank for the model
@@ -124,11 +127,14 @@ private:
 /// optimization avoids the infinite family of solutions in rank-deficient
 /// cases; returning a single beta would pick an arbitrary solution. A future
 /// function will compute coefficients under user-supplied constraints.
-struct LogisticFit {
+struct LogisticFitResult {
     double log_likelihood;         // maximized log-likelihood
     std::size_t rank;              // numerical rank of X's column space
     int iterations;                // Dlib optimizer iterations
     bool converged;                // whether the optimizer converged
+    Penalize penalize = Penalize::None;  // penalization method used
+    DataInfo data_info{};          // metadata about the data (reserved)
+    std::size_t nb_sample;         // size of the Y vector
 };
 
 /// Result of a likelihood ratio test comparing a full model to a reduced
@@ -178,10 +184,10 @@ public:
                                const std::vector<IndexList>& full_models) const;
 
     // Fit a single logistic regression model for the given column indices.
-    static LogisticFit fit(const Eigen::MatrixXd& X,
-                           const Eigen::VectorXd& Y,
-                           const IndexList& indices,
-                           double svd_tolerance = 1e-10);
+    static LogisticFitResult fit(const Eigen::MatrixXd& X,
+                            const Eigen::VectorXd& Y,
+                            const IndexList& indices,
+                            double svd_tolerance = 1e-10);
 
     // Number of observations (rows of X).
     std::size_t n_samples() const noexcept;
@@ -190,7 +196,7 @@ public:
     double svd_tolerance() const noexcept;
 
 private:
-    LogisticFit fit(const IndexList& indices) const;
+    LogisticFitResult fit(const IndexList& indices) const;
 
     const Eigen::MatrixXd& X_;
     Eigen::VectorXd Y_binary_;  // recoded Y (0/1)

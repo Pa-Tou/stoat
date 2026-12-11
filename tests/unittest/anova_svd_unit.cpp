@@ -11,13 +11,18 @@
 #include "../../src/stats_test.hpp"
 
 using stoat::AnovaSvd;
-using stoat::FTest;
+using stoat::DataInfo;
+using stoat::DataInfoMismatch;
+using stoat::detail::FTest;
 using stoat::IndexList;
 using stoat::LinearRegression;
-using stoat::LogisticFit;
+using stoat::LogisticFitResult;
 using stoat::LogisticRegression;
 using stoat::LogisticRegressionLrt;
 using stoat::LrtResult;
+using stoat::NbSampleMismatch;
+using stoat::Penalize;
+using stoat::PenalizeMismatch;
 using stoat::SvdFitResult;
 
 // R commands used to generate the expected values below:
@@ -522,7 +527,7 @@ TEST_CASE("LogisticRegressionLrt fit returns valid log-likelihood",
     full.add(0);
     full.add(1);
 
-    LogisticFit fit = LogisticRegressionLrt::fit(X, Y, full);
+    LogisticFitResult fit = LogisticRegressionLrt::fit(X, Y, full);
 
     // logL for beta0=logit(1/3), beta1=logit(2/3)-logit(1/3) ≈ -4.159 + adjustment
     REQUIRE(fit.log_likelihood < 0.0);
@@ -541,7 +546,7 @@ TEST_CASE("LogisticRegressionLrt fit intercept-only",
     IndexList intercept_only;
     intercept_only.add(0);
 
-    LogisticFit fit = LogisticRegressionLrt::fit(X, Y, intercept_only);
+    LogisticFitResult fit = LogisticRegressionLrt::fit(X, Y, intercept_only);
 
     // p = 0.5, logL = 6 * log(0.5) = -4.158883
     REQUIRE(fit.log_likelihood == Approx(-4.158883).margin(1e-6));
@@ -891,4 +896,109 @@ TEST_CASE("LogisticRegressionLrt::run matches LogisticRegression::logistic_regre
     REQUIRE(new_pv >= 0.0);
     REQUIRE(new_pv <= 1.0);
     REQUIRE(old_pv == Approx(new_pv).margin(1e-3));
+}
+
+// ===========================================================================
+// New fields: DataInfo, nb_sample, Penalize
+// ===========================================================================
+
+TEST_CASE("SvdFitResult has nb_sample and data_info fields",
+          "[anova_svd.new_fields]") {
+    Eigen::MatrixXd X(4, 2);
+    X << 1, 1,
+         1, 2,
+         1, 3,
+         1, 4;
+    Eigen::VectorXd Y(4);
+    Y << 1.1, 2.9, 5.1, 6.9;
+
+    IndexList both;
+    both.add(0);
+    both.add(1);
+
+    SvdFitResult fit = AnovaSvd::compute_rss(X, Y, both);
+
+    REQUIRE(fit.nb_sample == 4);
+    REQUIRE(fit.data_info == DataInfo{});
+}
+
+TEST_CASE("LogisticFitResult has penalize, data_info, nb_sample fields",
+          "[anova_svd.new_fields]") {
+    Eigen::MatrixXd X(6, 2);
+    X << 1, 0,
+         1, 0,
+         1, 0,
+         1, 1,
+         1, 1,
+         1, 1;
+    Eigen::VectorXd Y(6);
+    Y << 0.0, 0.0, 1.0, 0.0, 1.0, 1.0;
+
+    IndexList full;
+    full.add(0);
+    full.add(1);
+
+    LogisticFitResult fit = LogisticRegressionLrt::fit(X, Y, full);
+
+    REQUIRE(fit.nb_sample == 6);
+    REQUIRE(fit.penalize == Penalize::None);
+    REQUIRE(fit.data_info == DataInfo{});
+}
+
+// ===========================================================================
+// Compatibility checks (runtime guards)
+// ===========================================================================
+
+TEST_CASE("AnovaSvd::run checks DataInfo and nb_sample compatibility",
+          "[anova_svd.compatibility]") {
+    // Both fits come from the same AnovaSvd instance, so they share the same
+    // Y and thus the same nb_sample and DataInfo. This test verifies the
+    // happy path: no exception is thrown.
+    Eigen::MatrixXd X(4, 2);
+    X << 1, 1,
+         1, 2,
+         1, 3,
+         1, 4;
+    Eigen::VectorXd Y(4);
+    Y << 1.1, 2.9, 5.1, 6.9;
+
+    AnovaSvd anova(X, Y);
+
+    IndexList reduced;
+    reduced.add(0);
+
+    IndexList full;
+    full.add(0);
+    full.add(1);
+
+    std::vector<IndexList> full_models{full};
+    REQUIRE_NOTHROW(anova.run(reduced, full_models));
+}
+
+TEST_CASE("LogisticRegressionLrt::run checks penalize/DataInfo/nb_sample",
+          "[anova_svd.compatibility]") {
+    // Both fits come from the same LogisticRegressionLrt instance, so they
+    // share the same Y, DataInfo, and Penalize::None. This test verifies the
+    // happy path: no exception is thrown.
+    Eigen::MatrixXd X(6, 2);
+    X << 1, 0,
+         1, 0,
+         1, 0,
+         1, 1,
+         1, 1,
+         1, 1;
+    Eigen::VectorXd Y(6);
+    Y << 0.0, 0.0, 1.0, 0.0, 1.0, 1.0;
+
+    LogisticRegressionLrt lrt(X, Y);
+
+    IndexList reduced;
+    reduced.add(0);
+
+    IndexList full;
+    full.add(0);
+    full.add(1);
+
+    std::vector<IndexList> full_models{full};
+    REQUIRE_NOTHROW(lrt.run(reduced, full_models));
 }

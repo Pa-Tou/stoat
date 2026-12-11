@@ -7,7 +7,14 @@
 
 #include "../../src/stat_utils.hpp"
 
+using stoat::DataInfo;
+using stoat::DataInfoMismatch;
 using stoat::IndexList;
+using stoat::NbSampleMismatch;
+using stoat::Penalize;
+using stoat::PenalizeMismatch;
+using stoat::detail::FTest;
+using stoat::detail::LikelihoodRatioTest;
 
 TEST_CASE("IndexList is empty by default", "[stat_utils.index_list]") {
     IndexList indices;
@@ -253,7 +260,7 @@ TEST_CASE("FTest matches R pf() on 20 random cases",
         INFO("R: " << c.r_command);
         INFO("sse_full=" << c.sse_full << ", sse_reduced=" << c.sse_reduced
              << ", df_num=" << c.df_num << ", df_den=" << c.df_den);
-        stoat::FTest ft(c.sse_full, c.sse_reduced, c.df_num, c.df_den);
+        FTest ft(c.sse_full, c.sse_reduced, c.df_num, c.df_den);
         INFO("F=" << ft.f_value() << " (expected " << c.f_expected << ")");
         INFO("p=" << ft.p_value() << " (expected " << c.p_expected << ")");
         REQUIRE(std::abs(ft.f_value() - c.f_expected) < 1e-6);
@@ -296,10 +303,85 @@ TEST_CASE("LikelihoodRatioTest matches R pchisq() on several cases",
         INFO("R: " << c.r_command);
         INFO("ll_full=" << c.ll_full << ", ll_reduced=" << c.ll_reduced
              << ", df=" << c.df);
-        stoat::LikelihoodRatioTest lrt(c.ll_full, c.ll_reduced, c.df);
+        LikelihoodRatioTest lrt(c.ll_full, c.ll_reduced, c.df);
         INFO("LR=" << lrt.statistic() << " (expected " << c.lr_expected << ")");
         INFO("p=" << lrt.p_value() << " (expected " << c.p_expected << ")");
         REQUIRE(std::abs(lrt.statistic() - c.lr_expected) < 1e-9);
         REQUIRE(std::abs(lrt.p_value() - c.p_expected) < 1e-9);
+    }
+}
+
+// ===========================================================================
+// Penalize enum and DataInfo struct
+// ===========================================================================
+
+TEST_CASE("Penalize enum has None and Firth values",
+          "[stat_utils.penalize]") {
+    REQUIRE(static_cast<int>(Penalize::None) == 0);
+    REQUIRE(static_cast<int>(Penalize::Firth) == 1);
+    REQUIRE(Penalize::None != Penalize::Firth);
+}
+
+TEST_CASE("DataInfo is empty and equality-comparable",
+          "[stat_utils.data_info]") {
+    DataInfo a;
+    DataInfo b;
+
+    REQUIRE(a == b);
+    REQUIRE(!(a != b));
+}
+
+TEST_CASE("Custom exceptions derive from std::invalid_argument",
+          "[stat_utils.exceptions]") {
+    bool caught_data_info = false;
+    bool caught_nb_sample = false;
+    bool caught_penalize = false;
+
+    // Default messages (no argument).
+    try {
+        throw DataInfoMismatch();
+    } catch (const std::invalid_argument& e) {
+        caught_data_info = true;
+        REQUIRE(std::string(e.what()) == "DataInfo differs between models");
+    }
+
+    try {
+        throw NbSampleMismatch();
+    } catch (const std::invalid_argument& e) {
+        caught_nb_sample = true;
+        REQUIRE(std::string(e.what()) == "nb_sample differs between models");
+    }
+
+    try {
+        throw PenalizeMismatch();
+    } catch (const std::invalid_argument& e) {
+        caught_penalize = true;
+        REQUIRE(std::string(e.what()) == "Penalize differs between models");
+    }
+
+    REQUIRE(caught_data_info);
+    REQUIRE(caught_nb_sample);
+    REQUIRE(caught_penalize);
+
+    // Supplementary message appended to the default.
+    try {
+        throw DataInfoMismatch("supplementary info");
+    } catch (const std::invalid_argument& e) {
+        REQUIRE(std::string(e.what()) ==
+                "DataInfo differs between models: supplementary info");
+    }
+
+    try {
+        throw NbSampleMismatch("supplementary info");
+    } catch (const std::invalid_argument& e) {
+        REQUIRE(std::string(e.what()) ==
+                "nb_sample differs between models: supplementary info");
+    }
+
+    try {
+        throw PenalizeMismatch("supplementary info");
+    } catch (const std::invalid_argument& e) {
+        REQUIRE(std::string(e.what()) ==
+                "Penalize differs between models: supplementary info");
     }
 }

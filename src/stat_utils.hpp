@@ -26,6 +26,58 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 namespace stoat {
 
+/// Penalization method used when fitting a logistic regression model.
+enum class Penalize {
+    None,   // No penalization (standard MLE)
+    Firth   // Firth penalized likelihood (not yet implemented)
+};
+
+/// Metadata about the data used to fit a model.
+///
+/// Currently empty: reserved for future use (e.g. sample names, covariate
+/// identifiers). Equality comparison is supported so that two models can be
+/// checked for compatibility.
+struct DataInfo {
+    bool operator==(const DataInfo&) const noexcept { return true; }
+    bool operator!=(const DataInfo&) const noexcept { return false; }
+};
+
+/// Base exception for model-comparison mismatches. Inherits from
+/// std::invalid_argument so existing catch clauses still work.
+struct ModelComparisonError : public std::invalid_argument {
+    using std::invalid_argument::invalid_argument;
+};
+
+/// Thrown when DataInfo differs between two models being compared.
+///
+/// The default message is "DataInfo differs between models". An optional
+/// supplementary message (passed at construction) is appended after a colon.
+struct DataInfoMismatch : public ModelComparisonError {
+    explicit DataInfoMismatch(const std::string& msg = "")
+        : ModelComparisonError("DataInfo differs between models" +
+                               (msg.empty() ? "" : ": " + msg)) {}
+};
+
+/// Thrown when nb_sample differs between two models being compared.
+///
+/// The default message is "nb_sample differs between models". An optional
+/// supplementary message (passed at construction) is appended after a colon.
+struct NbSampleMismatch : public ModelComparisonError {
+    explicit NbSampleMismatch(const std::string& msg = "")
+        : ModelComparisonError("nb_sample differs between models" +
+                               (msg.empty() ? "" : ": " + msg)) {}
+};
+
+/// Thrown when Penalize differs between two logistic fits being compared.
+///
+/// The default message is "Penalize differs between models". An optional
+/// supplementary message (passed at construction) is appended after a colon.
+struct PenalizeMismatch : public ModelComparisonError {
+    explicit PenalizeMismatch(const std::string& msg = "")
+        : ModelComparisonError("Penalize differs between models" +
+                               (msg.empty() ? "" : ": " + msg)) {}
+};
+
 /// IndexList manages a set of std::size_t indices without duplicates.
 /// Indices are stored internally in an ordered set (std::set), so iteration
 /// and get_all() yield indices in ascending order.
@@ -67,7 +119,24 @@ private:
     std::set<std::size_t> indices_;
 };
 
-// ------------------------ F-Test (ANOVA) class ------------------------
+// ------------------------ Internal test implementations ------------------------
+
+// Namespace for internal statistical test implementations.
+//
+// FTest and LikelihoodRatioTest are intentionally isolated here so they are
+// not called directly (at least not easily) from anywhere other than
+// AnovaSvd::run and LogisticRegressionLrt::run respectively. The reasons:
+//
+//   * FTest requires compatible SvdFitResult inputs (matching DataInfo and
+//     nb_sample). AnovaSvd::run performs that compatibility check before
+//     constructing an FTest. Direct use would bypass the check.
+//   * LikelihoodRatioTest requires compatible LogisticFitResult inputs
+//     (matching Penalize, DataInfo and nb_sample). LogisticRegressionLrt::run
+//     performs that compatibility check before computing the likelihood ratio.
+//     Direct use would bypass the check.
+//
+// Both classes are implementation details of their respective public classes.
+namespace detail {
 
 // F-test comparing two nested linear models.
 //
@@ -102,8 +171,6 @@ private:
     double p_value_ = 1.0;
 };
 
-// ------------------------ Likelihood-ratio test class ------------------------
-
 // Likelihood-ratio test comparing two nested models.
 //
 // Given the maximized log-likelihoods of the full and reduced models and the
@@ -137,6 +204,8 @@ private:
     double statistic_ = 0.0;
     double p_value_ = 1.0;
 };
+
+} // namespace detail
 
 } // namespace stoat
 

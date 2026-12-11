@@ -381,7 +381,7 @@ bool QuantitativeSnarlAnalyzer::test_and_write_snarl(stoat::snarl_info_t &snarl_
         }
         std::vector<stoat::IndexList> full_models{full};
         stoat::AnovaSvd anova(X, Y);
-        std::vector<stoat::FTest> anova_results = anova.run(reduced, full_models);
+        std::vector<stoat::detail::FTest> anova_results = anova.run(reduced, full_models);
         test_res.pv = anova_results.empty() ? std::nan("") : anova_results.front().p_value();
     } else {
         // JEAN what should we do here? returning NA for now
@@ -474,7 +474,7 @@ bool EQTLSnarlAnalyzer::test_and_write_snarl(stoat::snarl_info_t &snarl_data, st
             }
             std::vector<stoat::IndexList> full_models{full};
             stoat::AnovaSvd anova(X, Y);
-            std::vector<stoat::FTest> anova_results = anova.run(reduced, full_models);
+            std::vector<stoat::detail::FTest> anova_results = anova.run(reduced, full_models);
             test_res.pv = anova_results.empty() ? std::nan("") : anova_results.front().p_value();
         } else {
             // JEAN what should we do here? returning NA for now
